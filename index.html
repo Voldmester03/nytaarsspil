@@ -425,8 +425,10 @@ const klik=n=>n+' klik';
 const hosted=()=>(location.protocol=='https:'||location.hostname=='localhost')&&!window.claude&&!/claude/.test(location.hostname)&&!!window.crypto?.subtle;
 let net,netUp=false,qrSvg='';
 const rank=()=>Object.entries(s.w.pl).filter(([,p])=>p.done).sort((a,b)=>a[1].c-b[1].c||a[1].ms-b[1].ms).map(([id])=>id);
+// Når tre er i mål, er man ude, så snart man har brugt lige så mange klik som nummer tre: man er langsommere og kan ikke nå foran
+const out=p=>{const R=rank();return s.w.phase=='run'&&!p.done&&R.length>2&&p.c>=s.w.pl[R[2]].c};
 const race=()=>RACES[s.w.n%RACES.length];
-function cast(full){const w=s.w;net?.send({t:'s',phase:w.phase,r:w.r,race:w.phase=='lobby'?null:race(),names:s.names.filter(n=>!/^Spiller \d$/.test(n)),pl:Object.entries(w.pl).map(([id,p])=>({id,n:s.names[p.k],c:p.c,d:p.done})),rank:w.phase=='end'?rank():[],full})}
+function cast(full){const w=s.w;net?.send({t:'s',phase:w.phase,r:w.r,race:w.phase=='lobby'?null:race(),names:s.names.filter(n=>!/^Spiller \d$/.test(n)),pl:Object.entries(w.pl).map(([id,p])=>({id,n:s.names[p.k],c:p.c,d:p.done,o:out(p)})),rank:w.phase=='end'?rank():[],full})}
 function wikiOpen(){
  if(!s.w)s.w={room:rnd(9),key:rnd(16),n:0,r:1,rd:1,phase:'lobby',pl:{}};
  if(net||!hosted())return;
@@ -449,7 +451,8 @@ function wikiGot(m){
  }else if(m.t=='pos'&&w.pl[id]&&m.r==w.r&&w.phase=='run'&&Array.isArray(m.path)){
   const p=w.pl[id];if(p.done||m.path.length-1<p.c)return cast();
   p.path=m.path.slice(0,300).map(x=>String(x).slice(0,120));p.c=p.path.length-1;p.done=!!m.done;p.ms=+m.ms||0;
-  const all=Object.values(w.pl);if(all.filter(p=>p.done).length>=Math.min(3,all.length))return wikiEnd();
+  if(Object.values(w.pl).every(p=>p.done||out(p)))return wikiEnd();
+  
  }else return cast();
  cast();save();if(here()?.id=='wikirace'&&!editing)draw();
 }
@@ -464,7 +467,7 @@ function wikiDraw(){
   $('stage').innerHTML='<div class="say"><b>Klar til sin egen webadresse</b><p>Spillet henter Wikipedia og forbinder telefonerne. Det må det ikke på den her Claude-side, så det virker først, når siden ligger på en almindelig webadresse.</p></div>';
   $('what').textContent='QR-koden kommer frem her';go.textContent='Start runden';go.disabled=true;$('tip').textContent='';return side(null,false)}
  if(w.phase=='lobby'){
-  $('stage').innerHTML=`<div class="lobby"><div class="qr">${netUp?qrSvg:'<p>Forbinder…</p>'}</div><div><b>Scan, og vær med</b><p>Skriv dit navn på telefonen, så er du med. Ingen konto.</p><ol><li>Alle starter på samme side på Wikipedia.</li><li>Tryk på links i teksten, til du når målet.</li><li>Færrest klik vinder. Står det lige, vinder den hurtigste.</li><li>Runden slutter, når de tre første er i mål. Der er fem runder.</li></ol><div class="who">${P.map(([,p])=>`<span>${nm(p)}</span>`).join('')||'<em>Ingen er med endnu.</em>'}</div></div></div>`;
+  $('stage').innerHTML=`<div class="lobby"><div class="qr">${netUp?qrSvg:'<p>Forbinder…</p>'}</div><div><b>Scan, og vær med</b><p>Skriv dit navn på telefonen, så er du med. Ingen konto.</p><ol><li>Alle starter på samme side på Wikipedia.</li><li>Tryk på links i teksten, til du når målet.</li><li>Færrest klik vinder. Står det lige, vinder den hurtigste.</li><li>Når tre er i mål, er du ude, hvis du har brugt lige så mange klik som nummer tre.</li><li>Der er fem runder.</li></ol><div class="who">${P.map(([,p])=>`<span>${nm(p)}</span>`).join('')||'<em>Ingen er med endnu.</em>'}</div></div></div>`;
   $('what').textContent=P.length?`${P.length} ${P.length==1?'er':'er'} med. Start- og målside vises, når I starter.`:'Start- og målside vises, når I starter.';
   go.textContent='Start runden';$('tip').textContent=editing?'Skriv jeres navne, og tryk Færdig.':'Nummer 1 får 3 point, nummer 2 får 2, og nummer 3 får 1.';
  }else if(w.phase=='over'){
@@ -473,9 +476,9 @@ function wikiDraw(){
   $('what').textContent=!m?'Ingen fik point':top.length>1?'Uafgjort mellem '+top.join(' og '):top[0]+' vinder Wikirace!';$('tip').textContent=editing?'Skriv jeres navne, og tryk Færdig.':'Pointene er lagt til den samlede stilling.';
  }else{
   const end=w.phase=='end',R=rank(),rows=[...R.map(i=>w.pl[i]),...P.filter(([,p])=>!p.done).map(([,p])=>p).sort((x,y)=>x.c-y.c)],m=Math.max(1,...rows.map(p=>p.c));
-  $('stage').innerHTML=`<div class="race"><div class="ab"><div><em>Fra</em><b>${esc(a)}</b></div><i>→</i><div><em>Til</em><b>${esc(b)}</b></div></div><div class="run ${end?'end':''}">${rows.map(p=>`<div class="${p.done?'done':''}"><span>${nm(p)}</span>${end?`<small>${p.path.length?p.path.map(esc).join(' → '):'Kom ikke i gang'}</small>`:`<i style="width:${p.c/m*100}%"></i>`}<b>${klik(p.c)}</b><em>${p.done?mmss(p.ms):end?'nåede det ikke':'på vej'}</em></div>`).join('')}</div></div>`;
-  $('what').textContent=end?R.length?`${s.names[w.pl[R[0]].k]} vinder runden med ${klik(w.pl[R[0]].c)}`:'Ingen nåede frem':`${R.length} af ${P.length} er i mål`;
-  go.textContent=end?w.rd>=ROUNDS?'Se resultatet':'Næste runde':'Stop runden';$('tip').textContent=editing?'Skriv jeres navne, og tryk Færdig.':end?'De tre bedste har fået 3, 2 og 1 point.':P.length>3?'Runden slutter, når de tre første er i mål.':'Runden slutter selv, når alle er i mål.';
+  $('stage').innerHTML=`<div class="race"><div class="ab"><div><em>Fra</em><b>${esc(a)}</b></div><i>→</i><div><em>Til</em><b>${esc(b)}</b></div></div><div class="run ${end?'end':''}">${rows.map(p=>`<div class="${p.done?'done':''}"><span>${nm(p)}</span>${end?`<small>${p.path.length?p.path.map(esc).join(' → '):'Kom ikke i gang'}</small>`:`<i style="width:${p.c/m*100}%"></i>`}<b>${klik(p.c)}</b><em>${p.done?mmss(p.ms):end?'nåede det ikke':out(p)?'ude':'på vej'}</em></div>`).join('')}</div></div>`;
+  $('what').textContent=end?R.length?`${s.names[w.pl[R[0]].k]} vinder runden med ${klik(w.pl[R[0]].c)}`:'Ingen nåede frem':R.length>2?`${R.length} er i mål. ${P.filter(([,p])=>!p.done&&!out(p)).length} kan stadig nå top tre`:`${R.length} af ${P.length} er i mål`;
+  go.textContent=end?w.rd>=ROUNDS?'Se resultatet':'Næste runde':'Stop runden';$('tip').textContent=editing?'Skriv jeres navne, og tryk Færdig.':end?'De tre bedste har fået 3, 2 og 1 point.':P.length>3?R.length>2?`Man er ude ved ${w.pl[R[2]].c} klik. Går nogen i stå, så tryk Stop runden.`:'Når tre er i mål, fortsætter kun dem, der stadig kan nå top tre.':'Runden slutter selv, når alle er i mål.';
  }
  side(null,false);
 }
@@ -530,7 +533,7 @@ function phone(room,key){
  history.pushState(1,'');addEventListener('popstate',()=>{history.pushState(1,'');back()});
  $('bar').innerHTML='<div><em>Find</em><b id="goal"></b></div><span id="cnt"></span><button id="bk">Tilbage</button><p id="note"></p>';$('bk').onclick=back;
  function ui(){
-  const p=mine(),live=p&&st.phase=='run'&&me.r==st.r,play=live&&!me.done;
+  const p=mine(),live=p&&st.phase=='run'&&me.r==st.r,play=live&&!me.done&&!p.o;
   $('bar').hidden=art.hidden=!play;$('msg').hidden=!!play;
   if(play){if(mode!='play'){mode='play';if(!shown&&me.path.length&&!busy){const t=me.path.at(-1);busy=true;fetch('https://da.wikipedia.org/api/rest_v1/page/html/'+encodeURIComponent(t.replace(/ /g,'_'))).then(r=>r.ok?r.text():Promise.reject()).then(h=>show(new DOMParser().parseFromString(h,'text/html'),t)).catch(()=>{mode=''}).finally(()=>busy=false)}else if(!shown&&!me.path.length)load(me.race[0])}
    $('goal').textContent=me.race[1];$('cnt').textContent=klik(Math.max(0,me.path.length-1));$('bk').disabled=!me.hist.length;return}
@@ -551,7 +554,7 @@ function phone(room,key){
   else if(m=='over')say('Wikirace er slut','Tak for kampen! Se, hvem der vandt, på den fælles skærm.');
   else if(m=='joining')say('Du er på vej ind…','Et øjeblik.');
   else if(m.startsWith('lobby')){say(`Du er med, ${esc(p.n)}`,'Kig på den fælles skærm. Runden begynder her på telefonen, når I starter.');$('msg').insertAdjacentHTML('beforeend','<button id="re">Skift navn</button>');$('re').onclick=()=>{me.name='';me.in=false;mode='';ui()}}
-  else{const i=(st.rank||[]).indexOf(me.id),n=me.path.length-1;say(me.done?`I mål med ${klik(n)}`:'Runden er slut',st.phase=='run'?`Det tog ${mmss(me.ms)}. Vent på de andre.`:i>=0?`Du blev nummer ${i+1}${i<3?` og fik ${3-i} point`:''}. Kig på den fælles skærm.`:'Du nåede det ikke denne gang. Kig på den fælles skærm.')}
+  else{const i=(st.rank||[]).indexOf(me.id),n=me.path.length-1;say(me.done?`I mål med ${klik(n)}`:st.phase=='run'?'Du er ude':'Runden er slut',st.phase=='run'&&!me.done?'Tre andre er i mål, og du kan ikke nå foran dem længere. Vent på næste runde.':st.phase=='run'?`Det tog ${mmss(me.ms)}. Vent på de andre.`:i>=0?`Du blev nummer ${i+1}${i<3?` og fik ${3-i} point`:''}. Kig på den fælles skærm.`:'Du nåede det ikke denne gang. Kig på den fælles skærm.')}
  }
  ui();
 }
