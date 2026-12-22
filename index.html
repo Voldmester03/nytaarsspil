@@ -473,7 +473,7 @@ function phone(room,key){
  document.body.insertAdjacentHTML('afterbegin','<div id="ph"><div id="bar" hidden></div><div id="msg"></div><div id="art"></div></div>');
  const K='nytaar-med',ph=$('ph'),art=$('art'),root=art.attachShadow({mode:'open'});
  let me={id:rnd(9),name:'',room,r:0,path:[],hist:[],done:false,in:false},st=null,seen=0,full=false,busy=false,shown='',mode='';
- try{const o=JSON.parse(localStorage.getItem(K));if(o){me.id=o.id;me.name=o.name;if(o.room==room)me=o}}catch{}
+ try{const o=JSON.parse(localStorage.getItem(K));if(o?.room==room)me=o}catch{}
  const keep=()=>{try{localStorage.setItem(K,JSON.stringify(me))}catch{}};
  const mine=()=>st?.pl.find(p=>p.id==me.id);
  const tell=()=>me.r&&me.path.length&&net.send({t:'pos',id:me.id,r:me.r,path:me.path,done:me.done,ms:me.ms||0});
@@ -519,17 +519,20 @@ function phone(room,key){
   $('bar').hidden=art.hidden=!play;$('msg').hidden=!!play;
   if(play){if(mode!='play'){mode='play';if(!shown&&me.path.length&&!busy){const t=me.path.at(-1);busy=true;fetch('https://da.wikipedia.org/api/rest_v1/page/html/'+encodeURIComponent(t.replace(/ /g,'_'))).then(r=>r.ok?r.text():Promise.reject()).then(h=>show(new DOMParser().parseFromString(h,'text/html'),t)).catch(()=>{mode=''}).finally(()=>busy=false)}else if(!shown&&!me.path.length)load(me.race[0])}
    $('goal').textContent=me.race[1];$('cnt').textContent=klik(Math.max(0,me.path.length-1));$('bk').disabled=!me.hist.length;return}
-  const taken=st?st.pl.filter(q=>q.id!=me.id).map(q=>q.n):[];if(mode.startsWith('name')&&!me.name&&$('nm')?.value)return;
+  const taken=st?st.pl.filter(q=>q.id!=me.id).map(q=>q.n):[];
   const m=!st?'wait':!me.name?'name'+JSON.stringify([st.names,taken,full]):!p?'joining':live||(st.phase=='end'&&me.done&&me.r==st.r)||st.phase=='end'?'after'+st.phase+(st.rank||[]).indexOf(me.id):'lobby'+st.phase+p.n;
-  if(m==mode)return;mode=m;shown=play?shown:'';
+  if(m==mode)return;const was=mode;mode=m;shown=play?shown:'';
   const say=(a,b)=>$('msg').innerHTML=`<h1>${a}</h1><p>${b}</p>`;
   if(m=='wait')say('Forbinder…','Lad siden på den fælles skærm være åben.');
   else if(m.startsWith('name')){const ns=st.names,room4=ns.length<7;
-   say(ns.length?'Hvem er du?':'Hvad hedder du?',ns.length?'Vælg dit navn, så lægges dine point sammen fra alle spil.':'Så kan alle følge med på den fælles skærm.');
-   $('msg').insertAdjacentHTML('beforeend',`<div class="pick">${ns.map((n,i)=>`<button data-i="${i}"${taken.includes(n)?' class="tk"':''}><span>${esc(n)}</span>${taken.includes(n)?'<small>er med</small>':''}</button>`).join('')}</div>${room4?`<form>${ns.length?'<label for="nm">Står du ikke på listen?</label>':''}<input id="nm" maxlength="18" aria-label="Dit navn" placeholder="Skriv dit navn" autocomplete="given-name"><button class="${ns.length?'':'main'}">Vær med</button></form>`:''}`);
+   const head=ns.length?'Hvem er du?':'Hvad hedder du?',text=full?'Alle 7 pladser er taget. Vælg dit navn på listen.':ns.length?'Vælg dit navn, så lægges dine point sammen fra alle spil.':'Så kan alle følge med på den fælles skærm.',M=$('msg');
+   const list=ns.map((n,i)=>`<button data-i="${i}"${taken.includes(n)?' class="tk"':''}><span>${esc(n)}</span>${taken.includes(n)?'<small>er med</small>':''}</button>`).join('');
+   // Kommer der flere med imens, skiftes kun listen, så skrivefeltet får lov at være i fred
+   if(was.startsWith('name')&&M.querySelector('.pick')&&(M.querySelector('form')||!room4)){M.querySelector('h1').textContent=head;M.querySelector('p').textContent=text;M.querySelector('.pick').innerHTML=list;if(!room4)M.querySelector('form')?.remove();return}
+   say(head,text);M.insertAdjacentHTML('beforeend',`<div class="pick">${list}</div>${room4?`<form><input id="nm" maxlength="18" aria-label="Dit navn" placeholder="Skriv dit navn" autocomplete="given-name"><button class="main">Vær med</button></form>`:''}`);
    const ok=n=>{n=n.trim();if(!n)return;full=false;me.name=n;me.in=false;keep();join();mode='';ui()};
    const fm=$('msg').querySelector('form');if(fm)fm.onsubmit=e=>{e.preventDefault();ok($('nm').value)};
-   $('msg').querySelector('.pick').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.className=='tk'){b.className='sure';b.querySelector('small').textContent='er det dig? Tryk igen';return}ok(ns[b.dataset.i])}}
+   $('msg').querySelector('.pick').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.className=='tk'){b.className='sure';b.querySelector('small').textContent='er det dig? Tryk igen';return}ok(st.names[b.dataset.i])}}
   else if(m=='joining')say('Du er på vej ind…','Et øjeblik.');
   else if(m.startsWith('lobby')){say(`Du er med, ${esc(p.n)}`,'Kig på den fælles skærm. Runden begynder her på telefonen, når I starter.');$('msg').insertAdjacentHTML('beforeend','<button id="re">Skift navn</button>');$('re').onclick=()=>{me.name='';me.in=false;mode='';ui()}}
   else{const i=(st.rank||[]).indexOf(me.id),n=me.path.length-1;say(me.done?`I mål med ${klik(n)}`:'Runden er slut',st.phase=='run'?`Det tog ${mmss(me.ms)}. Vent på de andre.`:i>=0?`Du blev nummer ${i+1}${i<3?` og fik ${3-i} point`:''}. Næste runde begynder på den fælles skærm.`:'Du nåede det ikke denne gang. Næste runde begynder på den fælles skærm.')}
@@ -540,7 +543,8 @@ function phone(room,key){
 const N=plans.length, KEY='nytaar-plan-4';
 
 const score=k=>[...Object.values(s.won),...Object.values(s.wiki||{})].reduce((a,o)=>a+(o[k]||0),0);
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch{}};
+// Gemmes kun i fanen: genindlæsning beholder stillingen, men en ny åbning starter forfra
+const save=()=>{try{sessionStorage.setItem(KEY,JSON.stringify(s))}catch{}};
 const stop=()=>{clearInterval(timer);timer=0;$('clock').textContent='Start ur, 60 sekunder'};
 const esc=x=>x.replace(/[&<>"']/g,m=>`&#${m.charCodeAt(0)};`);
 function draw(){
@@ -586,7 +590,7 @@ addEventListener('hashchange',()=>{if(med||location.hash.startsWith('#med='))ret
 addEventListener('keydown',e=>{if(e.target.tagName=='INPUT'||here()?.id!='plantegning')return;if(e.key=='ArrowRight')go(1);if(e.key=='ArrowLeft')go(-1)});
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({s,editing,v:4}));
-const start=d=>{try{const o=JSON.parse(localStorage.getItem('nytaar-plan-3')||localStorage.getItem('nytaar-plan-2')||localStorage.getItem('nytaar-plan-1')||'{}');if(o.names)s.names=o.names;s={...s,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}if(d?.s&&d.v==4){s=d.s;editing=!!d.editing}draw()};
+const start=d=>{try{for(const n of [1,2,3,4])localStorage.removeItem('nytaar-plan-'+n);s={...s,...JSON.parse(sessionStorage.getItem(KEY)||'{}')}}catch{}if(d?.s&&d.v==4){s=d.s;editing=!!d.editing}draw()};
 const med=location.hash.match(/^#med=([\w-]+)\.([\w-]+)$/);
 if(med)phone(med[1],med[2]);else hot?.ready?hot.ready(start):start(hot?.data);
 }
