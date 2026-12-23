@@ -518,9 +518,10 @@ const hitLeft=()=>Math.max(0,H().t0+HT-Date.now());
 const hitLocked=()=>Object.keys(s.w.pl).filter(id=>H().a[id]?.l).length;
 const hitCast=()=>{const h=H();return h&&{ph:h.ph,q:h.t0,i:h.i%HR(),x:h.ph=='run'?hitLeft():0,a:h.a,p:h.p}};
 function hitStart(){const h=H();h.ph='run';h.t0=Date.now();h.a={};h.p={};cast();draw()}
-function hitEnd(){const h=H(),A=Object.entries(h.a).filter(([id])=>s.w.pl[id]),far=[...new Set(A.map(([,x])=>Math.abs(x.a-1)))].sort((a,b)=>a-b);
+function hitEnd(){const h=H(),A=Object.entries(h.a).filter(([id])=>s.w.pl[id]),far=[...new Set(A.filter(([,x])=>x.a).map(([,x])=>Math.abs(x.a-1)))].sort((a,b)=>a-b);
  h.ph='end';h.p={};const o=((s.pt??={})[s.g]??={})[h.rd]={};
- for(const [id,x] of A){const p=Math.max(0,3-far.indexOf(Math.abs(x.a-1)));h.p[id]=p;if(p)o[s.w.pl[id].k]=p}
+ for(const [id,x] of A){const p=x.a?Math.max(0,3-far.indexOf(Math.abs(x.a-1))):0; // nummer 1 giver aldrig point
+ h.p[id]=p;if(p)o[s.w.pl[id].k]=p}
  cast();draw()}
 function hitNext(){const h=H();if(h.rd>=HR())h.ph='over';else{h.rd++;h.i++;h.ph='lobby';h.a={};h.p={}}
  if(h.ph=='lobby')hitStart();else{cast();draw()}}
@@ -539,7 +540,7 @@ function hitDraw(){
  let tip='';
  if(!hosted()){$('stage').innerHTML=ikkeHer;$('what').textContent='QR-koden kommer frem her';go.disabled=true;$('tip').textContent='';return side(null,false)}
  if(h.ph=='lobby'){
-  $('stage').innerHTML=lobby([QQ().regel,'Søg på telefonen, og lås dit svar. Du har 60 sekunder.','De tætteste får 3 point, de næste 2 og de næste igen 1.']);
+  $('stage').innerHTML=lobby([QQ().regel,'Søg på telefonen, og lås dit svar. Du har 60 sekunder.','De tætteste får 3 point, de næste 2 og de næste igen 1. Gætter du på nummer 1, får du 0.']);
   $('what').textContent=P.length?`${P.length} er med. Der er ${HR()} ${QQ().flere}.`:`Der er ${HR()} ${QQ().flere}.`;tip='Har man scannet til et af de andre spil, er man allerede med.';
  }else if(h.ph=='run'){const x=hitNow();
   $('stage').innerHTML=`<div class="hit"><figure><img src="${esc(x.img)}" alt="" referrerpolicy="no-referrer" onerror="this.closest('figure').hidden=true"><figcaption>Foto: ${esc(x.by)}, ${esc(x.lic)}</figcaption></figure><div><b class="big">${esc(x.n)}</b><p>${QQ().sp}</p><div id="htid">${Math.ceil(hitLeft()/1000)}</div><div class="who" id="hwho"></div></div></div>`;
